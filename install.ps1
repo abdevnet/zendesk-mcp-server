@@ -71,10 +71,24 @@ function Install-Uv {
     }
 }
 
-function Get-DesktopConfigPath {
-    if ($DesktopConfigPath) { return $DesktopConfigPath }
-    if ($onWindows) { return Join-Path (Join-Path $env:APPDATA 'Claude') 'claude_desktop_config.json' }
-    return Join-Path $HOME 'Library/Application Support/Claude/claude_desktop_config.json'
+function Get-DesktopConfigPaths {
+    if ($DesktopConfigPath) { return @($DesktopConfigPath) }
+    if (-not $onWindows) {
+        return @(Join-Path $HOME 'Library/Application Support/Claude/claude_desktop_config.json')
+    }
+
+    $paths = @()
+    # The Microsoft Store build of Claude Desktop keeps its config inside its package
+    # folder and does not read %APPDATA%\Claude, so look there first.
+    $packages = Join-Path $env:LOCALAPPDATA 'Packages'
+    if (Test-Path $packages) {
+        foreach ($package in (Get-ChildItem -Path $packages -Directory -Filter '*Claude*' -ErrorAction SilentlyContinue)) {
+            $folder = Join-Path (Join-Path (Join-Path $package.FullName 'LocalCache') 'Roaming') 'Claude'
+            $paths += Join-Path $folder 'claude_desktop_config.json'
+        }
+    }
+    $paths += Join-Path (Join-Path $env:APPDATA 'Claude') 'claude_desktop_config.json'
+    return $paths
 }
 
 function Set-JsonProperty($Object, [string]$Name, $Value) {
@@ -83,13 +97,19 @@ function Set-JsonProperty($Object, [string]$Name, $Value) {
 }
 
 function Register-ClaudeDesktop([string]$Uvx) {
-    $path = Get-DesktopConfigPath
-    $directory = Split-Path -Parent $path
-    if (-not (Test-Path $directory)) {
-        Write-Host "Claude Desktop was not found ($directory). Skipped."
+    $candidates = @(Get-DesktopConfigPaths)
+    $found = @($candidates | Where-Object { Test-Path (Split-Path -Parent $_) })
+    if ($found.Count -eq 0) {
+        Write-Host 'Claude Desktop was not found. Skipped. Looked for its folder in:'
+        foreach ($candidate in $candidates) { Write-Host "  $(Split-Path -Parent $candidate)" }
+        Write-Host 'If Claude Desktop is installed, open it once and run this again with -SkipSignIn.'
         return $false
     }
+    foreach ($path in $found) { Add-DesktopEntry $path $Uvx }
+    return $true
+}
 
+function Add-DesktopEntry([string]$path, [string]$Uvx) {
     $config = New-Object PSObject
     if (Test-Path $path) {
         $text = [System.IO.File]::ReadAllText($path)
@@ -116,7 +136,6 @@ function Register-ClaudeDesktop([string]$Uvx) {
     $json = $config | ConvertTo-Json -Depth 32
     [System.IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding $false))
     Write-Host "Added the zendesk server to $path"
-    return $true
 }
 
 function Register-ClaudeCode([string]$Uvx) {
