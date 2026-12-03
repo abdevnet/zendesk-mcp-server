@@ -30,3 +30,8 @@ def test_requirements_lock_matches_pyproject_pins():
         if line.strip() and not line.startswith("#")
     ]
     assert sorted(map(_normalise, locked)) == sorted(map(_normalise, project["dependencies"]))
+
+
+def test_python_version_is_bounded():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert project["requires-python"] == "==3.12.*"

@@ -35,8 +35,14 @@ Claude Desktop's config before changing it.
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/abdevnet/zendesk-mcp-server/main/install.ps1))) -Subdomain acme -ClientId your-client-identifier
 ```
 
-Run it in Windows PowerShell, or in PowerShell 7 (`pwsh`) on any platform. It
-has been run with PowerShell 7 on macOS; it has not been run on Windows yet.
+That is PowerShell syntax, so paste it into a PowerShell window. From a macOS or
+Linux shell, wrap it instead (needs PowerShell 7, `pwsh`):
+
+```bash
+pwsh -NoProfile -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/abdevnet/zendesk-mcp-server/main/install.ps1))) -Subdomain acme -ClientId your-client-identifier"
+```
+
+It has been run with PowerShell 7 on macOS; it has not been run on Windows yet.
 
 ### By hand
 
