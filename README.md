@@ -50,7 +50,7 @@ It has been run with PowerShell 7 on macOS; it has not been run on Windows yet.
 
    ```bash
    ZENDESK_SUBDOMAIN=acme ZENDESK_CLIENT_ID=your-client-identifier \
-     uvx --from git+https://github.com/abdevnet/zendesk-mcp-server zendesk-auth
+     uvx --python 3.12 --from git+https://github.com/abdevnet/zendesk-mcp-server zendesk-auth
    ```
 
 2. Add the server to your MCP client.
@@ -60,7 +60,7 @@ It has been run with PowerShell 7 on macOS; it has not been run on Windows yet.
    ```bash
    claude mcp add zendesk \
      -e ZENDESK_SUBDOMAIN=acme -e ZENDESK_CLIENT_ID=your-client-identifier \
-     -- uvx --from git+https://github.com/abdevnet/zendesk-mcp-server zendesk
+     -- uvx --python 3.12 --from git+https://github.com/abdevnet/zendesk-mcp-server zendesk
    ```
 
    Claude Desktop: open **Settings > Developer > Edit Config**, add the entry
@@ -71,7 +71,7 @@ It has been run with PowerShell 7 on macOS; it has not been run on Windows yet.
      "mcpServers": {
        "zendesk": {
          "command": "/opt/homebrew/bin/uvx",
-         "args": ["--from", "git+https://github.com/abdevnet/zendesk-mcp-server", "zendesk"],
+         "args": ["--python", "3.12", "--from", "git+https://github.com/abdevnet/zendesk-mcp-server", "zendesk"],
          "env": {
            "ZENDESK_SUBDOMAIN": "acme",
            "ZENDESK_CLIENT_ID": "your-client-identifier"
@@ -83,6 +83,10 @@ It has been run with PowerShell 7 on macOS; it has not been run on Windows yet.
 
    Claude Desktop does not read your shell's `PATH`, so `command` must be the
    full path that `which uvx` prints.
+
+Keep `--python 3.12` in these commands. Without it `uvx` uses the machine's
+default Python, and on a newer one the pinned dependencies have no prebuilt
+packages, so the install fails while trying to compile them.
 
 `uvx` caches the build. To pick up a newer version of this repository, run the
 command from step 1 once with `uvx --refresh`.

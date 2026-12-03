@@ -38,6 +38,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# uvx chooses the interpreter before it reads the project's requires-python when
+# the source is a URL, so a newer default Python breaks the install unless the
+# version is passed explicitly.
+$pythonVersion = '3.12'
+
 # $IsWindows does not exist on Windows PowerShell 5.1, which only runs on Windows.
 $onWindows = ($PSVersionTable.PSVersion.Major -lt 6) -or $IsWindows
 
@@ -99,7 +104,7 @@ function Register-ClaudeDesktop([string]$Uvx) {
 
     $entry = [ordered]@{
         command = $Uvx
-        args    = @('--from', $Source, 'zendesk')
+        args    = @('--python', $pythonVersion, '--from', $Source, 'zendesk')
         env     = [ordered]@{ ZENDESK_SUBDOMAIN = $Subdomain; ZENDESK_CLIENT_ID = $ClientId }
     }
     if (-not $config.PSObject.Properties['mcpServers']) {
@@ -125,7 +130,7 @@ function Register-ClaudeCode([string]$Uvx) {
         Write-Host 'To replace it, run "claude mcp remove zendesk" and run this again.'
         return
     }
-    & claude mcp add zendesk -s user -e "ZENDESK_SUBDOMAIN=$Subdomain" -e "ZENDESK_CLIENT_ID=$ClientId" '--' $Uvx --from $Source zendesk
+    & claude mcp add zendesk -s user -e "ZENDESK_SUBDOMAIN=$Subdomain" -e "ZENDESK_CLIENT_ID=$ClientId" '--' $Uvx --python $pythonVersion --from $Source zendesk
     if ($LASTEXITCODE -ne 0) { throw 'claude mcp add failed.' }
 }
 
@@ -143,7 +148,7 @@ if (-not $SkipSignIn) {
     Write-Step 'Signing in to Zendesk (a browser window opens; click Allow)'
     $env:ZENDESK_SUBDOMAIN = $Subdomain
     $env:ZENDESK_CLIENT_ID = $ClientId
-    & $uvx --from $Source zendesk-auth
+    & $uvx --python $pythonVersion --from $Source zendesk-auth
     if ($LASTEXITCODE -ne 0) { throw 'Zendesk sign-in did not finish. Nothing was added to Claude.' }
 }
 

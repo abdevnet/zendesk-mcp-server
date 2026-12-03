@@ -35,3 +35,11 @@ def test_requirements_lock_matches_pyproject_pins():
 def test_python_version_is_bounded():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     assert project["requires-python"] == "==3.12.*"
+
+
+def test_every_uvx_command_names_the_python_version():
+    # A URL install ignores requires-python when uvx picks the interpreter.
+    for name in ("README.md", "install.ps1"):
+        lines = (ROOT / name).read_text().splitlines()
+        missing = [line for line in lines if "--from" in line and "--python" not in line]
+        assert missing == [], name
