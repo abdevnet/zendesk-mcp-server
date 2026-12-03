@@ -1,6 +1,6 @@
 # Zendesk MCP Server
 
-![ci](https://github.com/reminia/zendesk-mcp-server/actions/workflows/ci.yml/badge.svg)
+![ci](https://github.com/abdevnet/zendesk-mcp-server/actions/workflows/ci.yml/badge.svg)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 Forked from [reminia/zendesk-mcp-server](https://github.com/reminia/zendesk-mcp-server) with additional Help Center article tools.
@@ -15,27 +15,76 @@ This server provides a comprehensive integration with Zendesk. It offers:
 
 ![demo](https://res.cloudinary.com/leecy-me/image/upload/v1736410626/open/zendesk_yunczu.gif)
 
-## Setup
+## Quick start
 
-- build: `uv venv && uv pip install -e .` or `uv build` in short.
-- configure authentication: see [Authentication](#authentication) below.
-- configure in Claude desktop:
+Requires [uv](https://docs.astral.sh/uv/) and git. No clone is needed: `uvx`
+builds and runs the server straight from this repository.
 
-```json
-{
-  "mcpServers": {
-      "zendesk": {
-          "command": "uv",
-          "args": [
-              "--directory",
-              "/path/to/zendesk-mcp-server",
-              "run",
-              "zendesk"
-          ]
-      }
-  }
-}
+You need two values: your Zendesk subdomain and the identifier of a public OAuth
+client. An admin registers that client once per Zendesk account
+([step 1 of Authentication](#1-register-a-public-oauth-client)); everyone else
+just uses its identifier.
+
+1. Authorize this machine, once. A browser opens for you to approve access.
+
+   ```bash
+   ZENDESK_SUBDOMAIN=acme ZENDESK_CLIENT_ID=your-client-identifier \
+     uvx --from git+https://github.com/abdevnet/zendesk-mcp-server zendesk-auth
+   ```
+
+2. Add the server to your MCP client.
+
+   Claude Code:
+
+   ```bash
+   claude mcp add zendesk \
+     -e ZENDESK_SUBDOMAIN=acme -e ZENDESK_CLIENT_ID=your-client-identifier \
+     -- uvx --from git+https://github.com/abdevnet/zendesk-mcp-server zendesk
+   ```
+
+   Claude Desktop: open **Settings > Developer > Edit Config**, add the entry
+   below to `claude_desktop_config.json`, then quit and reopen the app.
+
+   ```json
+   {
+     "mcpServers": {
+       "zendesk": {
+         "command": "/opt/homebrew/bin/uvx",
+         "args": ["--from", "git+https://github.com/abdevnet/zendesk-mcp-server", "zendesk"],
+         "env": {
+           "ZENDESK_SUBDOMAIN": "acme",
+           "ZENDESK_CLIENT_ID": "your-client-identifier"
+         }
+       }
+     }
+   }
+   ```
+
+   Claude Desktop does not read your shell's `PATH`, so `command` must be the
+   full path that `which uvx` prints.
+
+`uvx` caches the build. To pick up a newer version of this repository, run the
+command from step 1 once with `uvx --refresh`.
+
+### From a clone
+
+Use a clone to develop the server or to keep settings in a `.env` file:
+
+```bash
+git clone https://github.com/abdevnet/zendesk-mcp-server
+cd zendesk-mcp-server
+cp .env.example .env   # set ZENDESK_SUBDOMAIN and ZENDESK_CLIENT_ID
+uv run zendesk-auth
 ```
+
+Then point the MCP client at the checkout. In Claude Code:
+
+```bash
+claude mcp add zendesk -- uv --directory /path/to/zendesk-mcp-server run zendesk
+```
+
+In Claude Desktop, use the full path to `uv` as `command` and
+`["--directory", "/path/to/zendesk-mcp-server", "run", "zendesk"]` as `args`.
 
 ## Authentication
 
@@ -48,6 +97,9 @@ API token authentication still works but is deprecated. See
 [Migrating from an API token](#migrating-from-an-api-token).
 
 ### 1. Register a public OAuth client
+
+This is done once per Zendesk account and needs admin rights. If your account
+already has a client for this server, skip to step 2 with its identifier.
 
 In Admin Center, go to **Apps and integrations > APIs > OAuth clients** and
 create a client:
@@ -68,14 +120,16 @@ instead and use `zendesk-auth --manual` in step 3.
 
 ### 2. Configure the environment
 
-Copy `.env.example` to `.env` and set:
+The server and `zendesk-auth` read two variables:
 
 ```bash
 ZENDESK_SUBDOMAIN=acme        # for https://acme.zendesk.com
 ZENDESK_CLIENT_ID=your-client-identifier
 ```
 
-Keep `.env` out of version control.
+Pass them in the MCP client entry as in the [Quick start](#quick-start), or, in
+a clone, copy `.env.example` to `.env` and set them there. Keep `.env` out of
+version control.
 
 Two optional settings, both of which must agree with the OAuth client:
 
@@ -89,6 +143,9 @@ Two optional settings, both of which must agree with the OAuth client:
 ```bash
 uv run zendesk-auth
 ```
+
+That is the form for a clone. Without one, use the `uvx` command from the
+[Quick start](#quick-start).
 
 This opens a browser, asks the operator to approve access, and stores the
 resulting tokens locally. From then on the server renews access on its own; the
@@ -237,7 +294,9 @@ The image installs dependencies from `requirements.lock` and drops privileges to
 
 ### Claude MCP Integration
 
-To use the Dockerized server from Claude Code/Desktop, add an entry to Claude Code's `settings.json` similar to:
+To use the Dockerized server from Claude Desktop, add an entry like this to
+`claude_desktop_config.json`. For Claude Code, pass the same command and
+arguments to `claude mcp add zendesk -- docker run ...`.
 
 ```json
 {
@@ -249,13 +308,23 @@ To use the Dockerized server from Claude Code/Desktop, add an entry to Claude Co
         "--rm",
         "-i",
         "--env-file",
-        "/path/to/zendesk-mcp-server/.env",
+        "/path/to/.env",
+        "--user",
+        "501:20",
+        "-e",
+        "ZENDESK_TOKEN_FILE=/tokens/tokens.json",
+        "-v",
+        "/Users/you/.config/zendesk-mcp:/tokens",
         "ghcr.io/abdevnet/zendesk-mcp-server:latest"
       ]
     }
   }
 }
 ```
+
+This is the OAuth form. JSON is not expanded by a shell, so write the output of
+`id -u` and `id -g` and the absolute token directory literally. With API token
+authentication, drop the `--user`, `-e` and `-v` arguments.
 
 Adjust the paths to match your environment. After saving the file, restart Claude for the new MCP server to be detected.
 
@@ -264,8 +333,7 @@ Adjust the paths to match your environment. After saving the file, restart Claud
 Run the test suite:
 
 ```bash
-uv pip install -e '.[test]'
-pytest
+uv run --extra test pytest
 ```
 
 The tests use mocked HTTP and never contact Zendesk. They cover the API-token and
@@ -313,6 +381,14 @@ Retrieve all comments for a Zendesk ticket by its ID
 
 - Input:
   - `ticket_id` (integer): The ID of the ticket to get comments for
+
+### get_ticket_attachment
+
+Fetch an image attached to a ticket so the model can look at it
+
+- Input:
+  - `content_url` (string): The attachment's `content_url`, as returned by `get_ticket_comments`
+- Output: Returns the image. Only JPEG, PNG, GIF and WebP up to 10 MB are fetched; any other type or a larger file is refused.
 
 ### create_ticket_comment
 
@@ -406,8 +482,9 @@ Update an existing Help Center article (title, body, draft status, etc.)
   - `article_id` (integer, required): The ID of the article to update
   - `title` (string, optional): New title for the article
   - `body` (string, optional): New HTML body content
-  - `label_names` (array of strings, optional): Labels for the article
-- Output: Returns the updated article. Articles are saved as drafts.
+  - `draft` (boolean, optional): `true` saves a draft, `false` publishes (defaults to `true`)
+  - `locale` (string, optional): Translation to update (defaults to `en-us`)
+- Output: Returns the updated article translation. Omitting `draft` turns a published article back into a draft.
 
 ### update_article_from_markdown
 
@@ -417,4 +494,4 @@ Update a Help Center article from a local markdown file. Converts markdown to HT
   - `article_id` (integer, required): The ID of the article to update
   - `file_path` (string, required): Path to the local `.md` file
   - `title` (string, optional): Override article title (keeps existing if omitted)
-- Output: Returns the updated article. Articles are saved as drafts.
+- Output: Returns the updated article translation. The draft status is left as it was, so updating a published article changes the live page.
