@@ -25,6 +25,21 @@ client. An admin registers that client once per Zendesk account
 ([step 1 of Authentication](#1-register-a-public-oauth-client)); everyone else
 just uses its identifier.
 
+### Installer script
+
+One command does every step below: it installs uv if it is missing, runs the
+sign-in, and adds the server to Claude Desktop and Claude Code. It backs up
+Claude Desktop's config before changing it.
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/abdevnet/zendesk-mcp-server/main/install.ps1))) -Subdomain acme -ClientId your-client-identifier
+```
+
+Run it in Windows PowerShell, or in PowerShell 7 (`pwsh`) on any platform. It
+has been run with PowerShell 7 on macOS; it has not been run on Windows yet.
+
+### By hand
+
 1. Authorize this machine, once. A browser opens for you to approve access.
 
    ```bash
