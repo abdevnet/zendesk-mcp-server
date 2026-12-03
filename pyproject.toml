@@ -3,7 +3,10 @@ name = "zendesk-mcp-server"
 version = "0.1.0"
 description = "A simple Zendesk MCP server"
 readme = "README.md"
-requires-python = ">=3.12"
+# 3.12 only. The pinned pydantic-core has no wheel for Python 3.14 or later, so on
+# a machine whose default Python is newer uv attempted a Rust source build and the
+# install failed. With this bound uv picks or downloads 3.12 instead.
+requires-python = "==3.12.*"
 # Exact pins, transitive packages included. uvx ignores uv.lock, so this list is
 # all that fixes what a no-clone install downloads. To change a version: edit
 # the pin, run `uv lock`, then
