@@ -56,7 +56,7 @@ create a client:
 | --- | --- |
 | Client kind | **Public** — this server runs on each operator's machine, so there is no secret it could keep. PKCE is used instead. |
 | Redirect URLs | `http://localhost:4567/callback` |
-| Allowed scopes | `tickets:read tickets:write ticket_attachments:read users:read hc:read` |
+| Allowed scopes | `read tickets:read tickets:write ticket_attachments:read users:read hc:read hc:write` |
 
 Setting **Allowed scopes** is optional but recommended: it caps what any token
 from this client can ever request, even if the code changes.
@@ -138,10 +138,16 @@ The default scopes cover every tool this server exposes:
 | `tickets:write` | `create_ticket`, `update_ticket`, `create_ticket_comment` |
 | `ticket_attachments:read` | `get_ticket_attachment` |
 | `users:read` | requester and assignee details on tickets |
-| `hc:read` | the `zendesk://knowledge-base` resource |
+| `hc:read` | `get_help_center_sections`, `get_section_articles`, `get_article`, `search_articles`, and the `zendesk://knowledge-base` resource |
+| `hc:write` | `update_article`, `update_article_from_markdown` |
+| `read` | `search_tickets` |
 
-Narrow them with `ZENDESK_OAUTH_SCOPES` if you do not need every tool — for
-read-only access, `tickets:read users:read hc:read`.
+`read` is broad: it allows every GET endpoint the operator can reach. Zendesk
+has no search-specific scope, and the Search API answers `403` ("missing the
+following required scopes: read") with `tickets:read` alone.
+
+Narrow them with `ZENDESK_OAUTH_SCOPES` if you do not need every tool. For
+read-only access without ticket search, use `tickets:read users:read hc:read`.
 
 Scopes are a ceiling, not a grant: a token can never do more than the
 authorizing operator is allowed to do. Note that Zendesk accepts unrecognised

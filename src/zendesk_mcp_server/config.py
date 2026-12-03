@@ -27,12 +27,16 @@ logger = logging.getLogger(__name__)
 #   tickets:write             create/update tickets, add comments
 #   ticket_attachments:read   fetch files attached to tickets
 #   users:read                requester and assignee details
-#   hc:read                   Help Center articles for the knowledge base
+#   hc:read                   Help Center sections, articles and article search
+#   hc:write                  update Help Center articles
+#   read                      the Search API behind search_tickets; Zendesk has
+#                             no search-specific scope and answers 403 without it
 #
 # Zendesk accepts unrecognized scope strings when issuing a token but then
 # rejects every request made with it as 403, so keep these exact.
 DEFAULT_OAUTH_SCOPES = (
-    "tickets:read tickets:write ticket_attachments:read users:read hc:read"
+    "read tickets:read tickets:write ticket_attachments:read users:read "
+    "hc:read hc:write"
 )
 
 # Must match a redirect URL registered on the OAuth client in Admin Center.

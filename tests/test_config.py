@@ -64,11 +64,13 @@ def test_default_scopes_cover_every_endpoint_the_server_calls():
     scopes = set(DEFAULT_OAUTH_SCOPES.split())
 
     assert scopes == {
+        "read",
         "tickets:read",
         "tickets:write",
         "ticket_attachments:read",
         "users:read",
         "hc:read",
+        "hc:write",
     }
 
 
