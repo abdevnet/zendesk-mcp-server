@@ -1,7 +1,6 @@
 import asyncio
 import json
 import logging
-import os
 from typing import Any, Dict
 
 from cachetools.func import ttl_cache
@@ -11,6 +10,7 @@ from mcp.server import Server, types
 from mcp.server.stdio import stdio_server
 from pydantic import AnyUrl
 
+from zendesk_mcp_server.factory import build_client
 from zendesk_mcp_server.zendesk_client import ZendeskClient
 
 logging.basicConfig(
@@ -22,11 +22,22 @@ logger = logging.getLogger("zendesk-mcp-server")
 logger.info("zendesk mcp server started")
 
 load_dotenv()
-zendesk_client = ZendeskClient(
-    subdomain=os.getenv("ZENDESK_SUBDOMAIN"),
-    email=os.getenv("ZENDESK_EMAIL"),
-    token=os.getenv("ZENDESK_API_KEY")
-)
+
+_zendesk_client: ZendeskClient | None = None
+
+
+def get_zendesk_client() -> ZendeskClient:
+    """
+    Return the shared client, building it on first use.
+
+    Construction is deferred rather than done at import time so that a
+    configuration problem surfaces as a tool error the MCP client can display,
+    instead of preventing the module from being imported at all.
+    """
+    global _zendesk_client
+    if _zendesk_client is None:
+        _zendesk_client = build_client()
+    return _zendesk_client
 
 server = Server("Zendesk Server")
 
@@ -214,7 +225,7 @@ async def handle_list_tools() -> list[types.Tool]:
                     },
                     "comment": {
                         "type": "string",
-                        "description": "The comment text/content to add"
+                        "description": "The comment text. Markdown, plain text, and HTML are all accepted."
                     },
                     "public": {
                         "type": "boolean",
@@ -349,6 +360,20 @@ async def handle_list_tools() -> list[types.Tool]:
             }
         ),
         types.Tool(
+            name="get_ticket_attachment",
+            description="Fetch a Zendesk ticket attachment by its content_url and return the file as base64-encoded data. Use the attachment URLs returned by get_ticket_comments.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "content_url": {
+                        "type": "string",
+                        "description": "The content_url of the attachment from get_ticket_comments"
+                    }
+                },
+                "required": ["content_url"]
+            }
+        ),
+        types.Tool(
             name="update_ticket",
             description="Update fields on an existing Zendesk ticket (e.g., status, priority, assignee_id)",
             inputSchema={
@@ -381,7 +406,7 @@ async def handle_call_tool(
         if name == "get_ticket":
             if not arguments:
                 raise ValueError("Missing arguments")
-            ticket = zendesk_client.get_ticket(arguments["ticket_id"])
+            ticket = get_zendesk_client().get_ticket(arguments["ticket_id"])
             return [types.TextContent(
                 type="text",
                 text=json.dumps(ticket)
@@ -390,7 +415,7 @@ async def handle_call_tool(
         elif name == "create_ticket":
             if not arguments:
                 raise ValueError("Missing arguments")
-            created = zendesk_client.create_ticket(
+            created = get_zendesk_client().create_ticket(
                 subject=arguments.get("subject"),
                 description=arguments.get("description"),
                 requester_id=arguments.get("requester_id"),
@@ -411,7 +436,7 @@ async def handle_call_tool(
             sort_by = arguments.get("sort_by", "created_at") if arguments else "created_at"
             sort_order = arguments.get("sort_order", "desc") if arguments else "desc"
 
-            tickets = zendesk_client.get_tickets(
+            tickets = get_zendesk_client().get_tickets(
                 page=page,
                 per_page=per_page,
                 sort_by=sort_by,
@@ -425,8 +450,7 @@ async def handle_call_tool(
         elif name == "get_ticket_comments":
             if not arguments:
                 raise ValueError("Missing arguments")
-            comments = zendesk_client.get_ticket_comments(
-                arguments["ticket_id"])
+            comments = get_zendesk_client().get_ticket_comments(arguments["ticket_id"])
             return [types.TextContent(
                 type="text",
                 text=json.dumps(comments)
@@ -436,7 +460,7 @@ async def handle_call_tool(
             if not arguments:
                 raise ValueError("Missing arguments")
             public = arguments.get("public", True)
-            result = zendesk_client.post_comment(
+            result = get_zendesk_client().post_comment(
                 ticket_id=arguments["ticket_id"],
                 comment=arguments["comment"],
                 public=public
@@ -447,7 +471,7 @@ async def handle_call_tool(
             )]
 
         elif name == "get_help_center_sections":
-            sections = zendesk_client.get_sections()
+            sections = get_zendesk_client().get_sections()
             return [types.TextContent(
                 type="text",
                 text=json.dumps(sections, indent=2)
@@ -456,7 +480,7 @@ async def handle_call_tool(
         elif name == "get_section_articles":
             if not arguments:
                 raise ValueError("Missing arguments")
-            articles = zendesk_client.get_section_articles(arguments["section_id"])
+            articles = get_zendesk_client().get_section_articles(arguments["section_id"])
             return [types.TextContent(
                 type="text",
                 text=json.dumps(articles, indent=2)
@@ -465,7 +489,7 @@ async def handle_call_tool(
         elif name == "get_article":
             if not arguments:
                 raise ValueError("Missing arguments")
-            article = zendesk_client.get_article(arguments["article_id"])
+            article = get_zendesk_client().get_article(arguments["article_id"])
             return [types.TextContent(
                 type="text",
                 text=json.dumps(article, indent=2)
@@ -474,7 +498,7 @@ async def handle_call_tool(
         elif name == "search_articles":
             if not arguments:
                 raise ValueError("Missing arguments")
-            results = zendesk_client.search_articles(
+            results = get_zendesk_client().search_articles(
                 query=arguments["query"],
                 per_page=arguments.get("per_page", 25),
                 page=arguments.get("page", 1)
@@ -487,7 +511,7 @@ async def handle_call_tool(
         elif name == "search_tickets":
             if not arguments:
                 raise ValueError("Missing arguments")
-            results = zendesk_client.search_tickets(
+            results = get_zendesk_client().search_tickets(
                 query=arguments["query"],
                 per_page=arguments.get("per_page", 25),
                 page=arguments.get("page", 1),
@@ -505,7 +529,7 @@ async def handle_call_tool(
             article_id = arguments.pop("article_id")
             locale = arguments.pop("locale", "en-us")
             arguments.setdefault("draft", True)
-            updated = zendesk_client.update_article(article_id=article_id, locale=locale, **arguments)
+            updated = get_zendesk_client().update_article(article_id=article_id, locale=locale, **arguments)
             return [types.TextContent(
                 type="text",
                 text=json.dumps({"message": "Article updated successfully", "article": updated}, indent=2)
@@ -514,7 +538,7 @@ async def handle_call_tool(
         elif name == "update_article_from_markdown":
             if not arguments:
                 raise ValueError("Missing arguments")
-            updated = zendesk_client.update_article_from_markdown(
+            updated = get_zendesk_client().update_article_from_markdown(
                 article_id=arguments["article_id"],
                 file_path=arguments["file_path"],
                 title=arguments.get("title")
@@ -524,6 +548,23 @@ async def handle_call_tool(
                 text=json.dumps({"message": "Article updated from markdown", "article": updated}, indent=2)
             )]
 
+        elif name == "get_ticket_attachment":
+            if not arguments:
+                raise ValueError("Missing arguments")
+            result = get_zendesk_client().get_ticket_attachment(arguments["content_url"])
+            content_type = result["content_type"]
+            if content_type.startswith("image/"):
+                return [types.ImageContent(
+                    type="image",
+                    data=result["data"],
+                    mimeType=content_type,
+                )]
+            else:
+                return [types.TextContent(
+                    type="text",
+                    text=json.dumps({"content_type": content_type, "data_base64": result["data"]})
+                )]
+
         elif name == "update_ticket":
             if not arguments:
                 raise ValueError("Missing arguments")
@@ -531,7 +572,7 @@ async def handle_call_tool(
             if ticket_id is None:
                 raise ValueError("ticket_id is required")
             update_fields = {k: v for k, v in arguments.items() if k != "ticket_id"}
-            updated = zendesk_client.update_ticket(ticket_id=int(ticket_id), **update_fields)
+            updated = get_zendesk_client().update_ticket(ticket_id=int(ticket_id), **update_fields)
             return [types.TextContent(
                 type="text",
                 text=json.dumps({"message": "Ticket updated successfully", "ticket": updated}, indent=2)
@@ -562,7 +603,7 @@ async def handle_list_resources() -> list[types.Resource]:
 
 @ttl_cache(ttl=3600)
 def get_cached_kb():
-    return zendesk_client.get_all_articles()
+    return get_zendesk_client().get_all_articles()
 
 
 @server.read_resource()

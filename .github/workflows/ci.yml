@@ -22,6 +22,9 @@ jobs:
       - name: Set up Python
         run: uv python install
 
+      - name: Run tests
+        run: uv run --extra test pytest
+
       - name: Build the project
         run: uv build
 
