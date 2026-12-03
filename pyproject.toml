@@ -8,7 +8,7 @@ dependencies = [
     "filelock>=3.16.1",
     "markdown>=3.10.2",
     "markdown-it-py>=3.0.0",
-    "mcp>=1.1.2",
+    "mcp>=1.1.2,<2",
     "python-dotenv>=1.0.1",
     "zenpy>=2.0.56",
 ]
